@@ -162,6 +162,8 @@ function startEditClient(clientId) {
 
 function fillClientForm(client) {
   document.getElementById("rucInput").value = client.ruc || "";
+  const docSel = document.getElementById("clientDocTypeSelect");
+  if (docSel) docSel.value = client.docType || (client.ruc && String(client.ruc).length===8 ? 'DNI' : 'RUC');
   document.getElementById("razonSocialInput").value = client.razonSocial || "";
   document.getElementById("direccionInput").value = client.direccion || "";
 
@@ -244,6 +246,7 @@ function resetEditModeUI() {
  */
 function readClientForm() {
   return {
+    docType: (document.getElementById("clientDocTypeSelect")?.value || "RUC"),
     ruc: document.getElementById("rucInput").value,
     razonSocial: document.getElementById("razonSocialInput").value,
     direccion: document.getElementById("direccionInput").value,

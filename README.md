@@ -1,6 +1,6 @@
-# 📊 Sistema de Gestión de Clientes y Facturas por Cobrar
+# 📊 Sistema de Gestión de Clientes y Comprobantes por Cobrar
 
-Proyecto académico de frontend desarrollado para aplicar los conceptos vistos en clase, enfocado en la gestión de clientes, facturas por cobrar y seguimiento de cobranza.
+Proyecto académico de frontend desarrollado para aplicar los conceptos vistos en clase, enfocado en la gestión de clientes, comprobantes por cobrar y seguimiento de cobranza.
 
 ---
 
@@ -9,8 +9,8 @@ Proyecto académico de frontend desarrollado para aplicar los conceptos vistos e
 Desarrollar un aplicativo web que permita a una empresa llevar un control organizado de sus cuentas por cobrar, facilitando:
 
 - El registro y mantenimiento de clientes
-- El registro de facturas por cobrar
-- La actualización del estado de las facturas
+- El registro de comprobantes por cobrar
+- La actualización del estado de las comprobantes
 - El seguimiento de gestiones de cobranza
 
 El proyecto se desarrolla **sin backend ni base de datos real**, utilizando únicamente tecnologías vistas en clase y almacenamiento local.
@@ -33,17 +33,17 @@ El proyecto se desarrolla **sin backend ni base de datos real**, utilizando úni
 
 ## 📁 Estructura del Proyecto
 
-facturas-por-cobrar/
+comprobantes-por-cobrar/
 │
 ├── index.html ← Página principal / inicio
 ├── clientes.html ← Creación y gestión de clientes
-├── facturas.html ← Registro y seguimiento de facturas
+├── comprobantes.html ← Registro y seguimiento de comprobantes
 ├── dashboard.html ← Panel de control (pendiente)
 │
 ├── js/
 │ ├── main.js ← Layout y navegación común
 │ ├── clientes.js ← Lógica de clientes
-│ ├── facturas.js ← Lógica de facturación y cobranzas
+│ ├── comprobantes.js ← Lógica de comprobanteción y cobranzas
 │ └── dashboard.js ← Indicadores (pendiente)
 │
 ├── utils/
@@ -67,9 +67,9 @@ facturas-por-cobrar/
 | HU001 | Registro de cliente | Registrar datos de cliente y contactos | ✅ Completada |
 | HU002 | Visualización de clientes | Ver lista de clientes registrados | ✅ Completada |
 | HU003 | Mantenimiento de cliente | Editar o eliminar clientes | ✅ Completada |
-| HU004 | Registro de factura por cobrar | Registrar nueva factura | ✅ Completada |
-| HU005 | Gestión de estado de factura | Actualizar estado (Pagada / Cancelada) | ✅ Completada |
-| HU006 | Seguimiento de cobranza | Registrar contactos de cobranza por factura | ✅ Completada |
+| HU004 | Registro de comprobante por cobrar | Registrar nueva comprobante | ✅ Completada |
+| HU005 | Gestión de estado de comprobante | Actualizar estado (Pagada / Cancelada) | ✅ Completada |
+| HU006 | Seguimiento de cobranza | Registrar contactos de cobranza por comprobante | ✅ Completada |
 
 **Avance actual: 6 de 9 historias implementadas (≈ 66%)**
 
@@ -80,7 +80,7 @@ facturas-por-cobrar/
 | Código | Historia | Descripción | Estado |
 |:--|:--|:--|:--|
 | HU007 | Visualización de indicadores | Dashboard con métricas generales | ⏳ Pendiente |
-| HU008 | Alerta de vencimientos | Facturas próximas a vencer o vencidas | ⏳ Pendiente |
+| HU008 | Alerta de vencimientos | Comprobantes próximas a vencer o vencidas | ⏳ Pendiente |
 | HU009 | Reportes gráficos | Gráficos de estado y evolución | ⏳ Pendiente |
 
 ---
@@ -94,7 +94,7 @@ facturas-por-cobrar/
 ### Funcionalidades
 - Navegación hacia:
   - Clientes
-  - Facturas
+  - Comprobantes
   - Dashboard
 
 ---
@@ -127,39 +127,39 @@ facturas-por-cobrar/
 
 ---
 
-## 📄 facturas.html – Registro y Seguimiento de Facturas
+## 📄 comprobantes.html – Registro y Seguimiento de Comprobantes
 
 ### Funcionalidades
 
-#### Registro de Factura
+#### Registro de Comprobante
 - Selección de cliente registrado.
 - Autocompletado de RUC.
 - Registro de:
-  - Número de factura
+  - Número de comprobante
   - Monto
   - Fecha de emisión
   - Fecha de vencimiento
   - Estado inicial: **Pendiente**
 
-#### Gestión de Facturas
-- Listado de facturas con:
+#### Gestión de Comprobantes
+- Listado de comprobantes con:
   - Cliente
   - RUC
-  - Número de factura
+  - Número de comprobante
   - Monto
   - Fechas
   - Estado
 - Acciones:
   - Marcar como **Pagada**
   - Marcar como **Cancelada**
-  - Eliminar factura
+  - Eliminar comprobante
 
 #### Seguimiento de Cobranza
 - Registro de contactos de cobranza:
   - Fecha
   - Medio (Llamada, Email, WhatsApp)
   - Comentario
-- Visualización del historial por factura.
+- Visualización del historial por comprobante.
 
 ### Historias Cubiertas
 - HU004
@@ -177,11 +177,11 @@ facturas-por-cobrar/
 ### Funcionalidades Definidas
 - Indicadores generales:
   - Total de clientes
-  - Total de facturas
-  - Facturas pendientes, pagadas y canceladas
+  - Total de comprobantes
+  - Comprobantes pendientes, pagadas y canceladas
   - Monto pendiente y cobrado
 - Gráficos de estado y evolución.
-- Alertas de facturas próximas a vencer.
+- Alertas de comprobantes próximas a vencer.
 - Filtros por rango de fechas.
 
 ### Historias Asociadas
@@ -224,7 +224,7 @@ facturas-por-cobrar/
 
 ## 📝 Conclusión
 
-El proyecto **Sistema de Gestión de Clientes y Facturas por Cobrar** permite aplicar de manera práctica los conceptos fundamentales de frontend, demostrando el uso correcto de JavaScript, manejo del DOM, almacenamiento local y organización del código.
+El proyecto **Sistema de Gestión de Clientes y Comprobantes por Cobrar** permite aplicar de manera práctica los conceptos fundamentales de frontend, demostrando el uso correcto de JavaScript, manejo del DOM, almacenamiento local y organización del código.
 
 El sistema implementa las funcionalidades principales del negocio y deja definidas las bases para futuras mejoras, como el dashboard de indicadores y reportes gráficos.
 

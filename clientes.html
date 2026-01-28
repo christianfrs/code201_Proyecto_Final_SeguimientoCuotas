@@ -65,9 +65,17 @@
               </h2>
 
               <form id="clientForm" class="space-y-4">
+                <!-- Tipo de documento -->
+                <div>
+                  <label class="text-sm font-bold text-slate-700">Tipo de documento</label>
+                  <select id="clientDocTypeSelect" class="mt-1 w-full h-11 rounded-xl border border-slate-200 px-4 bg-white">
+                    <option value="RUC">RUC (Empresa)</option>
+                    <option value="DNI">DNI (Persona)</option>
+                  </select>
+                </div>
                 <!-- RUC -->
                 <div>
-                  <label class="text-sm font-bold text-slate-700">RUC / DNI</label>
+                  <label class="text-sm font-bold text-slate-700">Número de documento</label>
                   <input
                     id="rucInput"
                     type="text"
@@ -195,7 +203,7 @@
                 <table class="w-full text-sm">
                   <thead class="border-b border-slate-100 text-slate-500">
                     <tr>
-                      <th class="py-3 text-left">RUC / DNI</th>
+                      <th class="py-3 text-left">Número de documento</th>
                       <th class="py-3 text-left">Razón Social</th>
                       <th class="py-3 text-left">Dirección</th>
                       <th class="py-3 text-left">Contacto</th>

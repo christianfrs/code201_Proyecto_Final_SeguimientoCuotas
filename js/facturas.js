@@ -1,102 +1,220 @@
 // js/facturas.js
+// Vista: Comprobantes (seguimiento por cuotas)
+
 import { getAllClients } from "../utils/storage.js";
 
-/**
- * LocalStorage keys (simples y claras)
- */
-const INVOICES_KEY = "invoices_fx";
-const FOLLOWUPS_KEY = "followups_fx"; // opcional (aquí lo usamos dentro de invoice también)
+const INVOICES_KEY = "invoices_fx"; // mantenemos key para no romper data previa
+const DASH_SELECTED_INVOICE_KEY = "dashboard_selected_invoice_fx"; // ahora guarda cuotaId
 
 const state = {
   currentPage: 1,
   itemsPerPage: 5,
-  filteredInvoices: null,
-  selectedInvoiceId: null,
+  filteredRows: null, // rows = cuotas (flatten)
+  selectedCuotaId: null,
+  // cuotas temporales al registrar un comprobante
+  tempCuotas: null,
+  payModalCuotaId: null,
 };
 
 document.addEventListener("DOMContentLoaded", () => {
-  initFacturasPage();
+  initComprobantesPage();
 });
 
-function initFacturasPage() {
-  // Capturar DOM
-  const invoiceForm = document.getElementById("invoiceForm");
+function initComprobantesPage() {
+  const form = document.getElementById("invoiceForm");
   const clearBtn = document.getElementById("invoiceClearBtn");
   const searchInput = document.getElementById("invoiceSearchInput");
-
   const clientSelect = document.getElementById("invoiceClientSelect");
-  const rucAuto = document.getElementById("invoiceRucAuto");
-
+  const docAuto = document.getElementById("invoiceRucAuto");
+  const docTypeHint = document.getElementById("invoiceDocTypeHint");
+  const comprobanteTypeAuto = document.getElementById("invoiceComprobanteTypeAuto");
+  const installmentsInput = document.getElementById("invoiceInstallmentsInput");
+  const dueInput = document.getElementById("invoiceDueDateInput");
+  const installmentsSummary = document.getElementById("invoiceInstallmentsSummary");
   const tableBody = document.getElementById("invoicesTableBody");
   const followupForm = document.getElementById("followupForm");
 
-  if (!invoiceForm || !clientSelect || !tableBody) return;
+  // Modal pago de cuota
+  const payModal = document.getElementById("payModal");
+  const payClose = document.getElementById("payModalClose");
+  const payCancel = document.getElementById("payModalCancel");
+  const paySave = document.getElementById("payModalSave");
+  const payDateInput = document.getElementById("payDateInput");
 
-  // 1) Cargar clientes en el select
+  if (payDateInput) payDateInput.value = toISODate(new Date());
+
+  if (payClose) payClose.addEventListener("click", closePayModal);
+  if (payCancel) payCancel.addEventListener("click", closePayModal);
+  if (payModal) payModal.addEventListener("click", (e) => { if (e.target === payModal) closePayModal(); });
+  if (paySave) paySave.addEventListener("click", savePayModal);
+
+
+  if (!form || !clientSelect || !tableBody) return;
+
   loadClientsIntoSelect(clientSelect);
 
-  // 2) Autocompletar RUC al seleccionar cliente
   clientSelect.addEventListener("change", () => {
     const client = getAllClients().find((c) => c.id === clientSelect.value);
-    rucAuto.value = client ? client.ruc : "";
+    if (!client) {
+      docAuto.value = "";
+      if (docTypeHint) docTypeHint.textContent = "Tipo: —";
+      if (comprobanteTypeAuto) comprobanteTypeAuto.value = "";
+      return;
+    }
+
+    docAuto.value = client.ruc || "";
+    const dt = client.docType || (String(client.ruc || "").trim().length === 8 ? "DNI" : "RUC");
+    if (docTypeHint) docTypeHint.textContent = `Tipo: ${dt}`;
+    if (comprobanteTypeAuto) comprobanteTypeAuto.value = dt === "RUC" ? "Factura" : "Boleta";
   });
 
-  // 3) Registrar factura
-  invoiceForm.addEventListener("submit", onInvoiceSubmit);
+  // Cuotas
+  if (installmentsInput) {
+    installmentsInput.addEventListener("change", () => {
+      const n = clampInt(installmentsInput.value, 1, 120);
+      installmentsInput.value = String(n);
+      if (installmentsSummary) installmentsSummary.textContent = `Cuotas: ${n}`;
 
-  // 4) Limpiar form
-  if (clearBtn) {
-    clearBtn.addEventListener("click", () => {
-      invoiceForm.reset();
-      rucAuto.value = "";
-    });
-  }
-
-  // 5) Búsqueda
-  if (searchInput) {
-    searchInput.addEventListener("input", (e) => {
-      const q = e.target.value.trim().toLowerCase();
-      state.currentPage = 1;
-
-      if (!q) {
-        state.filteredInvoices = null;
-        renderInvoices();
+      if (n === 1) {
+        state.tempCuotas = null;
+        setDueEditable(true);
         return;
       }
 
-      const all = getAllInvoices();
-      state.filteredInvoices = all.filter((inv) => {
-        return (
-          inv.invoiceNumber.toLowerCase().includes(q) ||
-          inv.clientName.toLowerCase().includes(q) ||
-          inv.clientRuc.toLowerCase().includes(q)
-        );
-      });
+      // n > 1
+      setDueEditable(false);
+      // No abrimos automáticamente: se abre al hacer click en la fecha de vencimiento
+      // (así el usuario decide cuándo detallar cuotas).
+    });
 
-      renderInvoices();
+    // init
+    const n = clampInt(installmentsInput.value, 1, 120);
+    installmentsInput.value = String(n);
+    if (installmentsSummary) installmentsSummary.textContent = `Cuotas: ${n}`;
+    setDueEditable(n === 1);
+  }
+
+  // Abrir modal de cuotas al intentar definir vencimiento (solo si n > 1)
+  if (dueInput && installmentsInput) {
+    const openIfInstallments = () => {
+      const n = clampInt(installmentsInput.value, 1, 120);
+      if (n > 1) {
+        // Si aún no definió el monto total, igual permitimos abrir para ingresar fechas,
+        // pero el guardado validará la sumatoria.
+        openInstallmentsModal(n);
+      }
+    };
+
+    dueInput.addEventListener("click", openIfInstallments);
+    dueInput.addEventListener("focus", openIfInstallments);
+  }
+
+  // Registrar comprobante
+  form.addEventListener("submit", onSubmitComprobante);
+
+  if (clearBtn) {
+    clearBtn.addEventListener("click", () => {
+      form.reset();
+      if (docAuto) docAuto.value = "";
+      if (docTypeHint) docTypeHint.textContent = "Tipo: —";
+      if (comprobanteTypeAuto) comprobanteTypeAuto.value = "";
+      if (installmentsSummary) installmentsSummary.textContent = "Cuotas: 1";
+      state.tempCuotas = null;
+      setDueEditable(true);
     });
   }
 
-  // 6) Acciones en tabla (delegación)
+  if (searchInput) {
+    searchInput.addEventListener("input", (e) => {
+      const q = String(e.target.value || "").trim().toLowerCase();
+      state.currentPage = 1;
+
+      if (!q) {
+        state.filteredRows = null;
+        renderTable();
+        return;
+      }
+
+      const rows = buildCuotaRows(getAllComprobantes());
+      state.filteredRows = rows.filter((r) =>
+        r.displayId.toLowerCase().includes(q) ||
+        r.comprobanteNumber.toLowerCase().includes(q) ||
+        r.clientName.toLowerCase().includes(q) ||
+        r.clientDocLabel.toLowerCase().includes(q)
+      );
+
+      renderTable();
+    });
+  }
+
   tableBody.addEventListener("click", onTableClick);
 
-  // 7) Seguimiento (registro contacto)
   if (followupForm) {
     followupForm.addEventListener("submit", onFollowupSubmit);
   }
 
-  // Render inicial
-  renderInvoices();
-  renderSelectedInvoiceCard();
+  renderTable();
+  renderSelectedCard();
   renderFollowupHistory([]);
+
+  pickCuotaFromDashboard();
+
+  // Modal bindings
+  bindInstallmentsModal();
+}
+
+function setDueEditable(editable) {
+  const dueInput = document.getElementById("invoiceDueDateInput");
+  const hint = document.getElementById("invoiceDueHint");
+  if (!dueInput) return;
+
+  if (editable) {
+    dueInput.disabled = false;
+    dueInput.readOnly = false;
+    dueInput.classList.remove("cursor-pointer");
+    dueInput.classList.remove("bg-slate-50");
+    if (hint) hint.textContent = "Si hay más de 1 cuota, este vencimiento se calcula desde la última cuota.";
+  } else {
+    // Importante: NO lo deshabilitamos, porque queremos que sea clickeable
+    // para abrir el modal de detalle de cuotas.
+    dueInput.disabled = false;
+    dueInput.readOnly = true;
+    dueInput.classList.add("bg-slate-50");
+    dueInput.classList.add("cursor-pointer");
+    if (hint) hint.textContent = "Haz click en este campo para detallar cuotas. El vencimiento del comprobante se calculará con la última cuota.";
+  }
+}
+
+function pickCuotaFromDashboard() {
+  try {
+    const cuotaId = localStorage.getItem(DASH_SELECTED_INVOICE_KEY);
+    if (!cuotaId) return;
+
+    const { cuota } = getCuotaById(cuotaId) || {};
+    if (!cuota) {
+      localStorage.removeItem(DASH_SELECTED_INVOICE_KEY);
+      return;
+    }
+
+    state.selectedCuotaId = cuotaId;
+    renderSelectedCard();
+    renderFollowupHistory(cuota.followups || []);
+
+    localStorage.removeItem(DASH_SELECTED_INVOICE_KEY);
+
+    const card = document.getElementById("selectedInvoiceCard");
+    if (card) card.scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch {
+    // noop
+  }
 }
 
 /**
  * =========================
- *  DATA (localStorage)
+ * DATA (localStorage)
  * =========================
  */
-function getAllInvoices() {
+function getAllComprobantes() {
   try {
     return JSON.parse(localStorage.getItem(INVOICES_KEY)) || [];
   } catch {
@@ -104,45 +222,87 @@ function getAllInvoices() {
   }
 }
 
-function saveAllInvoices(invoices) {
-  localStorage.setItem(INVOICES_KEY, JSON.stringify(invoices));
+function saveAllComprobantes(list) {
+  localStorage.setItem(INVOICES_KEY, JSON.stringify(list));
 }
 
-function addInvoice(invoice) {
-  const invoices = getAllInvoices();
-  invoices.unshift(invoice); // más reciente arriba
-  saveAllInvoices(invoices);
+function addComprobante(comp) {
+  const list = getAllComprobantes();
+  list.unshift(comp);
+  saveAllComprobantes(list);
 }
 
-function deleteInvoice(invoiceId) {
-  const invoices = getAllInvoices().filter((inv) => inv.id !== invoiceId);
-  saveAllInvoices(invoices);
+function updateComprobante(compId, changes) {
+  const list = getAllComprobantes();
+  const idx = list.findIndex((c) => c.id === compId);
+  if (idx === -1) return;
+  list[idx] = { ...list[idx], ...changes };
+  saveAllComprobantes(list);
+}
 
-  // si borras la seleccionada
-  if (state.selectedInvoiceId === invoiceId) {
-    state.selectedInvoiceId = null;
-    renderSelectedInvoiceCard();
+function deleteComprobante(compId) {
+  const list = getAllComprobantes().filter((c) => c.id !== compId);
+  saveAllComprobantes(list);
+
+  if (state.selectedCuotaId && state.selectedCuotaId.startsWith(compId + "::")) {
+    state.selectedCuotaId = null;
+    renderSelectedCard();
     renderFollowupHistory([]);
   }
 }
 
-function updateInvoice(invoiceId, changes) {
-  const invoices = getAllInvoices();
-  const idx = invoices.findIndex((inv) => inv.id === invoiceId);
-  if (idx === -1) return;
+function getCuotaById(cuotaId) {
+  if (!cuotaId) return null;
+  const [compId, idxStr] = cuotaId.split("::");
+  const cuotaIdx = Number(idxStr);
+  const comp = getAllComprobantes().find((c) => c.id === compId);
+  if (!comp) return null;
 
-  invoices[idx] = { ...invoices[idx], ...changes };
-  saveAllInvoices(invoices);
+  const cuotas = Array.isArray(comp.cuotas) ? comp.cuotas : [];
+  let cuota = cuotas.find((q) => (q.idx ?? q.index) === cuotaIdx);
+
+  // fallback: índice de arreglo
+  if (!cuota && cuotas[cuotaIdx]) cuota = cuotas[cuotaIdx];
+
+  if (!cuota) return null;
+  // aseguramos idx para consistencia
+  if (cuota.idx == null) cuota.idx = cuotaIdx;
+  return { comp, cuota };
 }
+
+
+function updateCuota(cuotaId, changes) {
+  const [compId, idxStr] = cuotaId.split("::");
+  const cuotaIdx = Number(idxStr);
+  const comps = getAllComprobantes();
+  const cidx = comps.findIndex((c) => c.id === compId);
+  if (cidx === -1) return;
+
+  const cuotas = Array.isArray(comps[cidx].cuotas) ? comps[cidx].cuotas : [];
+
+  let qidx = cuotas.findIndex((q) => (q.idx ?? q.index) === cuotaIdx);
+  if (qidx === -1 && cuotas[cuotaIdx]) qidx = cuotaIdx;
+  if (qidx === -1) return;
+
+  // Normaliza idx
+  if (cuotas[qidx].idx == null) cuotas[qidx].idx = cuotaIdx;
+
+  cuotas[qidx] = { ...cuotas[qidx], ...changes };
+
+  comps[cidx].cuotas = cuotas;
+  // ✅ Persistencia correcta en localStorage
+  // (antes llamaba a una función inexistente "saveComprobantes", por eso no se guardaban pagos/seguimientos)
+  saveAllComprobantes(comps);
+}
+
 
 /**
  * =========================
- *  CLIENTES (select)
+ * CLIENTES (select)
  * =========================
  */
 function loadClientsIntoSelect(selectEl) {
   const clients = getAllClients();
-
   selectEl.innerHTML = `<option value="">Seleccionar cliente...</option>`;
 
   if (!clients || clients.length === 0) {
@@ -155,403 +315,658 @@ function loadClientsIntoSelect(selectEl) {
   }
 
   clients.forEach((client) => {
+    const dt = client.docType || (String(client.ruc || "").trim().length === 8 ? "DNI" : "RUC");
     const opt = document.createElement("option");
     opt.value = client.id;
-    opt.textContent = `${client.razonSocial} (${client.ruc})`;
+    opt.textContent = `${client.razonSocial} (${dt}: ${client.ruc})`;
     selectEl.appendChild(opt);
   });
 }
 
 /**
  * =========================
- *  HANDLERS
+ * SUBMIT (nuevo comprobante)
  * =========================
  */
-function onInvoiceSubmit(e) {
+function onSubmitComprobante(e) {
   e.preventDefault();
 
   const clientSelect = document.getElementById("invoiceClientSelect");
-  const rucAuto = document.getElementById("invoiceRucAuto");
-  const numberInput = document.getElementById("invoiceNumberInput");
+  const comprobanteNumberInput = document.getElementById("invoiceNumberInput");
   const amountInput = document.getElementById("invoiceAmountInput");
   const issueInput = document.getElementById("invoiceIssueDateInput");
   const dueInput = document.getElementById("invoiceDueDateInput");
-  const statusSelect = document.getElementById("invoiceStatusSelect");
   const currencySelect = document.getElementById("invoiceCurrencySelect");
+  const installmentsInput = document.getElementById("invoiceInstallmentsInput");
 
   const client = getAllClients().find((c) => c.id === clientSelect.value);
 
-  // Validaciones básicas (nivel clase)
   if (!client) return alert("Selecciona un cliente.");
-  if (!numberInput.value.trim()) return alert("Ingresa el número de factura.");
+  if (!comprobanteNumberInput.value.trim()) return alert("Ingresa el número de comprobante.");
   if (!amountInput.value || Number(amountInput.value) <= 0) return alert("Ingresa un monto válido.");
   if (!issueInput.value) return alert("Selecciona la fecha de emisión.");
-  if (!dueInput.value) return alert("Selecciona la fecha de vencimiento.");
 
-  const invoice = {
+  const nCuotas = clampInt(installmentsInput?.value, 1, 120);
+
+  // cuotas
+  let cuotas = [];
+  if (nCuotas === 1) {
+    if (!dueInput.value) return alert("Selecciona la fecha de vencimiento.");
+    cuotas = [
+      {
+        idx: 0,
+        amount: round2(Number(amountInput.value)),
+        dueDate: dueInput.value,
+        status: "PENDIENTE",
+        followups: [],
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+    ];
+  } else {
+    if (!state.tempCuotas || state.tempCuotas.length !== nCuotas) {
+      return alert("Registra primero el detalle de cuotas (vencimiento y monto).\nHaz clic en el campo 'N° de cuotas'.");
+    }
+    cuotas = state.tempCuotas.map((q, i) => ({
+      idx: i + 1,
+      amount: round2(q.amount),
+      dueDate: q.dueDate,
+      status: "PENDIENTE",
+      followups: [],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    }));
+
+    // vencimiento del comprobante = vencimiento de la última cuota
+    const lastDue = cuotas.reduce((max, q) => (!max || q.dueDate > max ? q.dueDate : max), null);
+    if (lastDue) dueInput.value = lastDue;
+  }
+
+  // Validación sumatoria
+  const total = round2(Number(amountInput.value));
+  const sumCuotas = round2(cuotas.reduce((a, q) => a + Number(q.amount || 0), 0));
+  if (sumCuotas !== total) {
+    return alert(`La suma de cuotas (${sumCuotas}) debe ser igual al monto total (${total}).`);
+  }
+
+  const clientDocType = client.docType || (String(client.ruc || "").trim().length === 8 ? "DNI" : "RUC");
+  const comprobanteType = clientDocType === "RUC" ? "FACTURA" : "BOLETA";
+
+  const comp = {
     id: generateId(),
     clientId: client.id,
     clientName: client.razonSocial,
-    clientRuc: client.ruc,
-    invoiceNumber: numberInput.value.trim(),
-    amount: Number(amountInput.value),
+    clientDocNumber: String(client.ruc || "").trim(),
+    clientDocType,
+    comprobanteType,
+    comprobanteNumber: comprobanteNumberInput.value.trim(),
+    totalAmount: total,
     currency: currencySelect.value,
     issueDate: issueInput.value,
-    dueDate: dueInput.value,
-    status: statusSelect.value,
-    followups: [], // gestión de cobranza (HU006 básico)
+    dueDate: dueInput.value || null,
+    cuotasCount: nCuotas,
+    cuotas,
     createdAt: new Date().toISOString(),
   };
 
-  addInvoice(invoice);
+  addComprobante(comp);
 
-  // reset form
+  // reset
   e.currentTarget.reset();
-  rucAuto.value = "";
+  state.tempCuotas = null;
+  setDueEditable(true);
+
+  const docAuto = document.getElementById("invoiceRucAuto");
+  const docTypeHint = document.getElementById("invoiceDocTypeHint");
+  const comprobanteTypeAuto = document.getElementById("invoiceComprobanteTypeAuto");
+  const installmentsSummary = document.getElementById("invoiceInstallmentsSummary");
+  if (docAuto) docAuto.value = "";
+  if (docTypeHint) docTypeHint.textContent = "Tipo: —";
+  if (comprobanteTypeAuto) comprobanteTypeAuto.value = "";
+  if (installmentsSummary) installmentsSummary.textContent = "Cuotas: 1";
 
   state.currentPage = 1;
-  state.filteredInvoices = null;
+  state.filteredRows = null;
 
-  renderInvoices();
-  alert("Factura registrada correctamente ✅");
+  renderTable();
+  alert("Comprobante registrado correctamente ✅");
+}
+
+/**
+ * =========================
+ * TABLA (cuotas)
+ * =========================
+ */
+function buildCuotaRows(comps) {
+  const today = toISODate(new Date());
+  const rows = [];
+
+  for (const comp of comps) {
+    const cuotas = Array.isArray(comp.cuotas) ? comp.cuotas : [];
+    cuotas.forEach((q, i) => {
+      const idx = (q.idx ?? q.index ?? i); // fallback si data antigua no trae idx
+      const computedStatus = computeCuotaStatus({ ...q, idx }, today);
+
+      const docType = comp.clientDocType || (String(comp.clientDocNumber || "").trim().length === 11 ? "RUC" : "DOC");
+      const docNumber = comp.clientDocNumber || "—";
+
+      rows.push({
+        cuotaId: `${comp.id}::${idx}`,
+        cuotaIdx: idx,
+        displayId: `${comp.comprobanteNumber}-${idx}`,
+        comprobanteNumber: comp.comprobanteNumber,
+        issueDate: comp.issueDate || comp.createdAt || "—",
+        clientName: comp.clientName,
+        clientDocType: docType,
+        clientDocNumber: docNumber,
+        clientDocLabel: `${docType}: ${docNumber}`,
+        currency: comp.currency,
+        amount: q.amount,
+        dueDate: q.dueDate,
+        paidAt: q.paidAt || null,
+        paidAmount: q.paidAmount ?? (q.status === "PAGADA" ? q.amount : 0),
+        status: computedStatus,
+        compId: comp.id,
+      });
+    });
+  }
+
+  // Orden: más próximo a vencer primero (seguimiento)
+  rows.sort((a, b) => (a.dueDate || "").localeCompare(b.dueDate || ""));
+  return rows;
+}
+
+function computeCuotaStatus(q, todayISO) {
+  const status = (q.status || "PENDIENTE").toUpperCase();
+  if (status !== "PENDIENTE") return status;
+  if (q.dueDate && q.dueDate < todayISO) return "VENCIDA";
+  return "PENDIENTE";
+}
+
+function getRowsForView() {
+  const rows = buildCuotaRows(getAllComprobantes());
+  if (state.filteredRows !== null) return state.filteredRows;
+  return rows;
+}
+
+function paginate(list) {
+  const totalItems = list.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / state.itemsPerPage));
+  if (state.currentPage > totalPages) state.currentPage = totalPages;
+  const start = (state.currentPage - 1) * state.itemsPerPage;
+  const slice = list.slice(start, start + state.itemsPerPage);
+  return { totalItems, totalPages, slice };
+}
+
+function renderTable() {
+  const tbody = document.getElementById("invoicesTableBody");
+  const counter = document.getElementById("invoiceTableCounter");
+  const pagination = document.getElementById("invoicePaginationControls");
+
+  if (!tbody) return;
+
+  const rows = getRowsForView();
+  const { totalItems, totalPages, slice } = paginate(rows);
+
+  if (counter) {
+    counter.textContent = `${totalItems} cuota(s)`;
+  }
+
+  tbody.innerHTML = "";
+
+  if (slice.length === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="6" class="py-8 text-center text-slate-500">
+          No hay registros.
+        </td>
+      </tr>
+    `;
+    if (pagination) pagination.innerHTML = "";
+    return;
+  }
+
+  for (const r of slice) {
+    const tr = document.createElement("tr");
+    tr.className = "border-b border-slate-100 hover:bg-slate-50";
+    tr.dataset.cuotaId = r.cuotaId;
+
+    tr.innerHTML = `
+      <td class="py-3 font-bold text-slate-900 text-center">${escapeHtml(r.displayId)}</td>
+      <td class="py-3 text-center">${escapeHtml(r.clientName)}</td>
+      <td class="py-3 text-center">${escapeHtml(r.clientDocLabel)}</td>
+      <td class="py-3 text-center">${escapeHtml(r.issueDate || "—")}</td>
+      <td class="py-3 text-center">
+        <div class="leading-tight">
+          <div class="text-[11px] font-bold text-slate-400">Vence</div>
+          <div class="font-semibold text-slate-700">${escapeHtml(r.dueDate || "—")}</div>
+        </div>
+      </td>
+      <td class="py-3 text-center">${formatMoney(r.amount, r.currency)}</td>
+      <td class="py-3 text-center">
+        <span class="inline-flex px-2 py-1 rounded-lg text-xs font-bold ${statusBadgeClass(r.status)}">
+          ${r.status}
+        </span>
+      </td>
+      <td class="py-3 text-center">
+        <div class="flex justify-center gap-2">
+          <button title="Ver / seguimiento" data-action="select" data-id="${r.cuotaId}" class="h-9 w-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center">
+            <span class="material-symbols-outlined text-slate-700">touch_app</span>
+          </button>
+          <button data-action="mark-paid" data-id="${r.cuotaId}" class="h-9 px-3 rounded-xl bg-primary text-white hover:opacity-90 text-sm font-bold">Pagar</button>
+          <button data-action="anular" data-id="${r.cuotaId}" class="h-9 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-bold">Anular</button>
+        </div>
+      </td>
+    `;
+
+    tbody.appendChild(tr);
+  }
+
+  if (pagination) renderPagination(pagination, totalPages);
+}
+
+function renderPagination(container, totalPages) {
+  container.innerHTML = "";
+  if (totalPages <= 1) return;
+
+  const mkBtn = (label, page, disabled = false) => {
+    const btn = document.createElement("button");
+    btn.textContent = label;
+    btn.disabled = disabled;
+    btn.className =
+      "h-9 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-bold disabled:opacity-50 disabled:hover:bg-white";
+    btn.addEventListener("click", () => {
+      state.currentPage = page;
+      renderTable();
+    });
+    return btn;
+  };
+
+  container.appendChild(mkBtn("«", 1, state.currentPage === 1));
+  container.appendChild(mkBtn("‹", Math.max(1, state.currentPage - 1), state.currentPage === 1));
+
+  const info = document.createElement("span");
+  info.className = "text-sm font-bold text-slate-500 px-2";
+  info.textContent = `Página ${state.currentPage} / ${totalPages}`;
+  container.appendChild(info);
+
+  container.appendChild(mkBtn("›", Math.min(totalPages, state.currentPage + 1), state.currentPage === totalPages));
+  container.appendChild(mkBtn("»", totalPages, state.currentPage === totalPages));
 }
 
 function onTableClick(e) {
-  const row = e.target.closest("tr[data-invoice-id]");
-  const actionBtn = e.target.closest("button[data-action]");
+  const btn = e.target.closest("button[data-action]");
+  if (!btn) return;
 
-  // Click en botón de acción
-  if (actionBtn) {
-    const action = actionBtn.dataset.action;
-    const invoiceId = actionBtn.dataset.id;
+  const action = btn.dataset.action;
+  const cuotaId = btn.dataset.id;
 
-    if (action === "mark-paid") {
-    const ok = confirm("¿Marcar esta factura como PAGADA?");
-    if (!ok) return;
-    const inv = getInvoiceById(invoiceId);
-    if (inv?.status === "CANCELADA") {
-    alert("No se puede marcar como PAGADA una factura CANCELADA.");
+  if (action === "select") {
+    selectCuota(cuotaId);
     return;
-    }
-
-    updateInvoice(invoiceId, { status: "PAGADA" });
-
-    // refrescar UI
-    renderInvoices();
-    if (state.selectedInvoiceId === invoiceId) {
-        renderSelectedInvoiceCard();
-    }
-    return;
-    }
-
-    if (action === "mark-canceled") {
-    const ok = confirm("¿Marcar esta factura como CANCELADA?");
-    if (!ok) return;
-    const inv = getInvoiceById(invoiceId);
-    if (inv?.status === "PAGADA") {
-    alert("No se puede CANCELAR una factura PAGADA.");
-    return;
-    }
-
-    updateInvoice(invoiceId, { status: "CANCELADA" });
-
-    // refrescar UI
-    renderInvoices();
-    if (state.selectedInvoiceId === invoiceId) {
-        renderSelectedInvoiceCard();
-    }
-    return;
-    }
-
-    if (action === "delete") {
-      const ok = confirm("¿Eliminar esta factura?");
-      if (!ok) return;
-      deleteInvoice(invoiceId);
-      renderInvoices();
-      return;
-    }
-
-    if (action === "select") {
-      state.selectedInvoiceId = invoiceId;
-      renderSelectedInvoiceCard();
-      const inv = getInvoiceById(invoiceId);
-      renderFollowupHistory(inv ? inv.followups : []);
-      return;
-    }
   }
 
-  // Click en la fila (seleccionar)
-  if (row) {
-    const invoiceId = row.dataset.invoiceId;
-    state.selectedInvoiceId = invoiceId;
-    renderSelectedInvoiceCard();
-    const inv = getInvoiceById(invoiceId);
-    renderFollowupHistory(inv ? inv.followups : []);
+  if (action === "mark-paid") {
+    openPayModal(cuotaId);
+    return;
   }
+
+  if (action === "anular") {
+    const ok = confirm("¿Anular esta cuota?");
+    if (!ok) return;
+    updateCuota(cuotaId, { status: "ANULADA" });
+    if (state.selectedCuotaId === cuotaId) {
+      renderSelectedCard();
+      const { cuota } = getCuotaById(cuotaId) || {};
+      renderFollowupHistory(cuota?.followups || []);
+    }
+    renderTable();
+    return;
+  }
+}
+
+function selectCuota(cuotaId) {
+  const found = getCuotaById(cuotaId);
+  if (!found) return;
+  state.selectedCuotaId = cuotaId;
+  renderSelectedCard();
+  renderFollowupHistory(found.cuota.followups || []);
+}
+
+/**
+ * =========================
+ * SELECCION + SEGUIMIENTO
+ * =========================
+ */
+function renderSelectedCard() {
+  const el = document.getElementById("selectedInvoiceCard");
+  if (!el) return;
+
+  if (!state.selectedCuotaId) {
+    el.innerHTML = `
+      <p class="text-sm font-bold text-slate-900">Ningún comprobante/cuota seleccionado</p>
+      <p class="text-xs text-slate-500">Selecciona una cuota del listado para registrar una gestión.</p>
+    `;
+    return;
+  }
+
+  const { comp, cuota } = getCuotaById(state.selectedCuotaId) || {};
+  if (!comp || !cuota) {
+    state.selectedCuotaId = null;
+    return renderSelectedCard();
+  }
+
+  const today = toISODate(new Date());
+  const st = computeCuotaStatus(cuota, today);
+  const displayId = `${comp.comprobanteNumber}-${cuota.idx}`;
+
+  el.innerHTML = `
+    <div class="space-y-2">
+      <p class="text-sm font-black text-slate-900">${escapeHtml(displayId)}</p>
+      <p class="text-xs text-slate-600">${escapeHtml(comp.clientName)} · ${escapeHtml(comp.clientDocType)} ${escapeHtml(comp.clientDocNumber)} · ${escapeHtml(comp.comprobanteType)}</p>
+      <div class="flex items-center justify-between">
+        <p class="text-xs text-slate-500">Vence: ${escapeHtml(cuota.dueDate || "—")}</p>
+        <span class="px-2 py-1 rounded-lg text-xs font-bold ${statusBadgeClass(st)}">${st}</span>
+      </div>
+      <p class="text-xs text-slate-500">Monto cuota: <span class="font-bold text-slate-900">${formatMoney(cuota.amount, comp.currency)}</span></p>
+    </div>
+  `;
 }
 
 function onFollowupSubmit(e) {
   e.preventDefault();
+  if (!state.selectedCuotaId) return alert("Selecciona una cuota para registrar una gestión.");
 
-  if (!state.selectedInvoiceId) {
-    alert("Selecciona una factura del listado.");
-    return;
-  }
+  const dateInput = document.getElementById("followupDateInput");
+  const channelSelect = document.getElementById("followupChannelSelect");
+  const commentInput = document.getElementById("followupCommentInput");
 
-  const date = document.getElementById("followupDateInput").value;
-  const channel = document.getElementById("followupChannelSelect").value;
-  const comment = document.getElementById("followupCommentInput").value.trim();
+  if (!dateInput.value) return alert("Selecciona la fecha de gestión.");
+  if (!channelSelect.value) return alert("Selecciona el medio.");
+  if (!commentInput.value.trim()) return alert("Ingresa un comentario.");
 
-  if (!date) return alert("Selecciona la fecha de gestión.");
-  if (!channel) return alert("Selecciona el medio.");
-  if (!comment) return alert("Escribe un comentario.");
-
-  const inv = getInvoiceById(state.selectedInvoiceId);
-  if (!inv) return alert("Factura no encontrada.");
-
-  const followup = {
+  const entry = {
     id: generateId(),
-    date,
-    channel,
-    comment,
+    date: dateInput.value,
+    channel: channelSelect.value,
+    comment: commentInput.value.trim(),
+    createdAt: new Date().toISOString(),
   };
 
-  const updated = [...(inv.followups || []), followup];
-  updateInvoice(inv.id, { followups: updated });
+  const { cuota } = getCuotaById(state.selectedCuotaId) || {};
+  const current = Array.isArray(cuota?.followups) ? cuota.followups : [];
+  const updated = [entry, ...current];
+
+  updateCuota(state.selectedCuotaId, { followups: updated });
+  renderFollowupHistory(updated);
 
   e.currentTarget.reset();
-
-  renderSelectedInvoiceCard();
-  renderFollowupHistory(updated);
   alert("Gestión registrada ✅");
 }
 
-/**
- * =========================
- *  HELPERS
- * =========================
- */
-function getInvoiceById(invoiceId) {
-  return getAllInvoices().find((inv) => inv.id === invoiceId);
-}
-
-function generateId() {
-  return "inv_" + Math.random().toString(16).slice(2) + "_" + Date.now();
-}
-
-function formatMoney(amount, currency) {
-  const symbol = currency === "USD" ? "$" : "S/";
-  return `${symbol} ${amount.toFixed(2)}`;
-}
-
-function formatDate(yyyyMmDd) {
-  if (!yyyyMmDd) return "-";
-  const [y, m, d] = yyyyMmDd.split("-");
-  return `${d}/${m}/${y}`;
-}
-
-function badgeForStatus(status) {
-  if (status === "PAGADA") return "bg-green-50 text-green-700 border-green-200";
-  if (status === "CANCELADA") return "bg-slate-100 text-slate-700 border-slate-200";
-  return "bg-yellow-50 text-yellow-700 border-yellow-200"; // PENDIENTE
-}
-
-/**
- * =========================
- *  RENDER
- * =========================
- */
-function renderInvoices() {
-  const tbody = document.getElementById("invoicesTableBody");
-  const countSpan = document.getElementById("invoiceCountSpan");
-
-  const invoices = state.filteredInvoices !== null ? state.filteredInvoices : getAllInvoices();
-
-  const totalItems = invoices.length;
-  const totalPages = Math.max(1, Math.ceil(totalItems / state.itemsPerPage));
-  if (state.currentPage > totalPages) state.currentPage = totalPages;
-
-  const start = (state.currentPage - 1) * state.itemsPerPage;
-  const pageItems = invoices.slice(start, start + state.itemsPerPage);
-
-  tbody.innerHTML = "";
-
-  if (pageItems.length === 0) {
-    tbody.innerHTML = `
-      <tr>
-        <td colspan="8" class="py-10 text-center text-slate-500">
-          No hay facturas registradas.
-        </td>
-      </tr>`;
-    if (countSpan) countSpan.textContent = `Mostrando 0 facturas`;
-    renderInvoicePagination(totalPages);
-    return;
-  }
-  function normalizeInvoice(inv) {
-    return {
-        id: inv.id,
-        clientName: inv.clientName || inv.razonSocial || inv.clienteNombre || inv.cliente || "",
-        clientRuc: inv.clientRuc || inv.ruc || inv.clienteRuc || "",
-        invoiceNumber: inv.invoiceNumber || inv.numeroFactura || inv.factura || "",
-        amount: Number(inv.amount ?? inv.monto ?? inv.total ?? 0),
-        currency: inv.currency || inv.moneda || "PEN",
-        issueDate: inv.issueDate || inv.fechaEmision || inv.emision || "",
-        dueDate: inv.dueDate || inv.fechaVencimiento || inv.vencimiento || "",
-        status: inv.status || inv.estado || "PENDIENTE",
-        followups: inv.followups || inv.gestiones || [],
-    };}
-
-
-  pageItems.forEach((raw, index) => {
-    const inv = normalizeInvoice(raw);
-
-    const tr = document.createElement("tr");
-    tr.dataset.invoiceId = inv.id;
-    tr.className = "border-b border-slate-100 hover:bg-slate-50 transition cursor-pointer";
-    if (index % 2 === 1) tr.classList.add("bg-slate-50/40");
-
-    tr.innerHTML = `
-        <td class="py-4 text-slate-700">${formatDate(inv.issueDate)}</td>
-        <td class="py-4 text-slate-900 font-medium">${inv.clientName}</td>
-        <td class="py-4 text-slate-700 text-sm">${inv.clientRuc}</td>
-        <td class="py-4 text-slate-900 font-semibold">${inv.invoiceNumber}</td>
-        <td class="py-4 text-right text-slate-900 font-semibold">${formatMoney(inv.amount, inv.currency)}</td>
-        <td class="py-4 text-slate-700">${formatDate(inv.dueDate)}</td>
-        <td class="py-4">
-        <span class="inline-flex items-center px-2 py-1 text-xs font-bold border rounded-lg ${badgeForStatus(inv.status)}">
-            ${inv.status}
-        </span>
-        </td>
-        <td class="py-4 text-center">
-        <div class="flex justify-center gap-2 flex-wrap">
-            <button data-action="select" data-id="${inv.id}" class="text-primary hover:opacity-80" title="Seleccionar">
-            <span class="material-symbols-outlined">touch_app</span>
-            </button>
-
-            <button data-action="mark-paid" data-id="${inv.id}"
-            class="px-2 py-1 text-xs font-bold rounded-lg border border-green-200 bg-green-50 text-green-700 hover:opacity-80 transition">
-            Pagada
-            </button>
-
-            <button data-action="mark-canceled" data-id="${inv.id}"
-            class="px-2 py-1 text-xs font-bold rounded-lg border border-slate-200 bg-slate-100 text-slate-700 hover:opacity-80 transition">
-            Cancelar
-            </button>
-
-            <button data-action="delete" data-id="${inv.id}" class="text-red-500 hover:opacity-80" title="Eliminar">
-            <span class="material-symbols-outlined">delete</span>
-            </button>
-        </div>
-        </td>
-    `;
-
-    tbody.appendChild(tr);
-    });
-
-
-  if (countSpan) {
-    const shownStart = totalItems === 0 ? 0 : start + 1;
-    const shownEnd = start + pageItems.length;
-    countSpan.textContent = `Mostrando ${shownStart} a ${shownEnd} de ${totalItems} facturas`;
-  }
-
-  renderInvoicePagination(totalPages);
-}
-
-function renderInvoicePagination(totalPages) {
-  const container = document.getElementById("invoicePagination");
-  if (!container) return;
-
-  container.innerHTML = "";
-
-  const prev = document.createElement("button");
-  prev.className =
-    "px-3 py-1 text-xs font-bold text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-50";
-  prev.textContent = "Anterior";
-  prev.disabled = state.currentPage === 1;
-  prev.addEventListener("click", () => {
-    state.currentPage--;
-    renderInvoices();
-  });
-  container.appendChild(prev);
-
-  for (let i = 1; i <= totalPages; i++) {
-    const btn = document.createElement("button");
-    btn.className =
-      i === state.currentPage
-        ? "px-3 py-1 text-xs font-bold bg-primary text-white rounded-lg shadow-sm"
-        : "px-3 py-1 text-xs font-bold text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50";
-    btn.textContent = i;
-    btn.addEventListener("click", () => {
-      state.currentPage = i;
-      renderInvoices();
-    });
-    container.appendChild(btn);
-  }
-
-  const next = document.createElement("button");
-  next.className =
-    "px-3 py-1 text-xs font-bold text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-50";
-  next.textContent = "Siguiente";
-  next.disabled = state.currentPage === totalPages;
-  next.addEventListener("click", () => {
-    state.currentPage++;
-    renderInvoices();
-  });
-  container.appendChild(next);
-}
-
-function renderSelectedInvoiceCard() {
-  const card = document.getElementById("selectedInvoiceCard");
-  if (!card) return;
-
-  if (!state.selectedInvoiceId) {
-    card.innerHTML = `
-      <p class="text-sm font-bold text-slate-900">Ninguna factura seleccionada</p>
-      <p class="text-xs text-slate-500">Selecciona una factura del listado para registrar una gestión.</p>
-    `;
-    return;
-  }
-
-  const inv = getInvoiceById(state.selectedInvoiceId);
-  if (!inv) {
-    card.innerHTML = `
-      <p class="text-sm font-bold text-slate-900">Factura no encontrada</p>
-      <p class="text-xs text-slate-500">Puede que haya sido eliminada.</p>
-    `;
-    return;
-  }
-
-  card.innerHTML = `
-    <p class="text-sm font-extrabold text-slate-900">${inv.invoiceNumber}</p>
-    <p class="text-xs text-slate-600">${inv.clientName} — ${inv.clientRuc}</p>
-    <p class="text-xs text-slate-600">Vence: ${formatDate(inv.dueDate)} · ${inv.status}</p>
-  `;
-}
-
-function renderFollowupHistory(followups) {
+function renderFollowupHistory(history) {
   const container = document.getElementById("followupHistory");
   if (!container) return;
 
-  container.innerHTML = "";
+  const list = Array.isArray(history) ? history : [];
 
-  if (!followups || followups.length === 0) {
-    container.innerHTML = `<p class="text-sm text-slate-500">Sin gestiones registradas.</p>`;
+  if (list.length === 0) {
+    container.innerHTML = `
+      <div class="rounded-xl border border-slate-200 bg-white p-4">
+        <p class="text-sm font-bold text-slate-900">Sin gestiones</p>
+        <p class="text-xs text-slate-500">Aún no hay registros de seguimiento para esta cuota.</p>
+      </div>
+    `;
     return;
   }
 
-  followups
-    .slice()
-    .reverse()
-    .forEach((f) => {
-      const div = document.createElement("div");
-      div.className = "rounded-xl border border-slate-200 p-3 bg-white";
+  container.innerHTML = list
+    .map(
+      (f) => `
+      <div class="rounded-xl border border-slate-200 bg-white p-4">
+        <div class="flex items-center justify-between">
+          <p class="text-sm font-bold text-slate-900">${escapeHtml(f.channel)}</p>
+          <p class="text-xs text-slate-500">${escapeHtml(f.date)}</p>
+        </div>
+        <p class="text-sm text-slate-700 mt-2">${escapeHtml(f.comment)}</p>
+      </div>
+    `
+    )
+    .join("\n");
+}
 
-      div.innerHTML = `
-        <p class="text-xs text-slate-500">${formatDate(f.date)} · ${f.channel}</p>
-        <p class="text-sm font-semibold text-slate-900 mt-1">${f.comment}</p>
-      `;
+/**
+ * =========================
+ * MODAL CUOTAS
+ * =========================
+ */
 
-      container.appendChild(div);
+function openPayModal(cuotaId) {
+  const modal = document.getElementById("payModal");
+  const subtitle = document.getElementById("payModalSubtitle");
+  const dateInput = document.getElementById("payDateInput");
+  const amountInput = document.getElementById("payAmountInput");
+  const hint = document.getElementById("payAmountHint");
+
+  const data = getCuotaById(cuotaId);
+  if (!data) return;
+
+  const { cuota, comp } = data;
+  const idx = cuota?.idx ?? cuota?.index ?? 0;
+  const displayId = `${comp.comprobanteNumber}-${idx}`;
+
+  state.payModalCuotaId = cuotaId;
+
+  if (subtitle) subtitle.textContent = `${displayId} · ${comp.clientName}`;
+  if (dateInput) dateInput.value = cuota?.paidAt || toISODate(new Date());
+  if (amountInput) amountInput.value = Number(cuota?.amount ?? 0).toFixed(2);
+  if (amountInput) { amountInput.readOnly = true; amountInput.disabled = true; }
+  if (hint) hint.textContent = `Monto de la cuota: ${formatMoney(cuota?.amount ?? 0, comp.currency)}`;
+
+  if (modal) {
+    modal.classList.remove("hidden");
+    modal.classList.add("flex");
+  }
+}
+
+function closePayModal() {
+  const modal = document.getElementById("payModal");
+  if (modal) {
+    modal.classList.add("hidden");
+    modal.classList.remove("flex");
+  }
+  state.payModalCuotaId = null;
+}
+
+function savePayModal() {
+  const cuotaId = state.payModalCuotaId;
+  if (!cuotaId) return;
+
+  const dateInput = document.getElementById("payDateInput");
+  const amountInput = document.getElementById("payAmountInput");
+
+  const payDate = dateInput?.value || toISODate(new Date());
+
+  const data = getCuotaById(cuotaId);
+  if (!data) return;
+
+  const { cuota } = data;
+  const cuotaAmount = Number(cuota?.amount ?? 0);
+
+  if (!payDate) {
+    alert("Selecciona una fecha de pago.");
+    return;
+  }
+    const payAmount = cuotaAmount;
+
+  updateCuota(cuotaId, { status: "PAGADA", paidAt: payDate, paidAmount: payAmount });
+
+  closePayModal();
+
+  if (state.selectedCuotaId === cuotaId) {
+    renderSelectedCard();
+    const { cuota: c2 } = getCuotaById(cuotaId) || {};
+    renderFollowupHistory(c2?.followups || []);
+  }
+  renderTable();
+}
+
+
+function bindInstallmentsModal() {
+  const modal = document.getElementById("installmentsModal");
+  const closeBtn = document.getElementById("installmentsCloseBtn");
+  const cancelBtn = document.getElementById("installmentsCancelBtn");
+  const saveBtn = document.getElementById("installmentsSaveBtn");
+
+  if (!modal) return;
+
+  const close = () => {
+    modal.classList.add("hidden");
+  };
+
+  if (closeBtn) closeBtn.addEventListener("click", close);
+  if (cancelBtn) cancelBtn.addEventListener("click", () => {
+    // si cancela, vuelve a 1 cuota
+    const installmentsInput = document.getElementById("invoiceInstallmentsInput");
+    if (installmentsInput) installmentsInput.value = "1";
+    state.tempCuotas = null;
+    setDueEditable(true);
+    const summary = document.getElementById("invoiceInstallmentsSummary");
+    if (summary) summary.textContent = "Cuotas: 1";
+    close();
+  });
+
+  if (saveBtn) saveBtn.addEventListener("click", () => {
+    const n = Number(modal.dataset.count || "0");
+    const rows = Array.from(modal.querySelectorAll("tr[data-idx]"));
+
+    const cuotas = rows.map((tr) => {
+      const due = tr.querySelector("input[data-field='due']")?.value;
+      const amt = tr.querySelector("input[data-field='amount']")?.value;
+      return { dueDate: due, amount: round2(Number(amt || 0)) };
     });
+
+    if (cuotas.some((q) => !q.dueDate)) return alert("Completa el vencimiento de todas las cuotas.");
+    if (cuotas.some((q) => !q.amount || q.amount <= 0)) return alert("Completa el monto de todas las cuotas (mayor a 0).");
+
+    // validar sumatoria contra monto total
+    const totalEl = document.getElementById("invoiceAmountInput");
+    const total = round2(Number(totalEl?.value || 0));
+    if (!total || total <= 0) return alert("Primero ingresa el monto total del comprobante.");
+
+    const sum = round2(cuotas.reduce((a, q) => a + q.amount, 0));
+    if (sum !== total) return alert(`La suma de cuotas (${sum}) debe ser igual al monto total (${total}).`);
+
+    state.tempCuotas = cuotas;
+
+    // set dueDate = last cuota
+    const lastDue = cuotas.reduce((max, q) => (!max || q.dueDate > max ? q.dueDate : max), null);
+    const dueInput = document.getElementById("invoiceDueDateInput");
+    if (dueInput && lastDue) dueInput.value = lastDue;
+
+    close();
+  });
+}
+
+function openInstallmentsModal(count) {
+  const modal = document.getElementById("installmentsModal");
+  // IDs reales en el HTML
+  const tbody = document.getElementById("installmentsTbody");
+  const subtitle = document.getElementById("installmentsSubtitle");
+  const sumHint = document.getElementById("installmentsSumHint");
+
+  if (!modal || !tbody) return;
+  modal.dataset.count = String(count);
+  if (subtitle) subtitle.textContent = `Completa vencimientos y montos para ${count} cuota(s). La suma debe igualar el monto total.`;
+
+  // construir tabla
+  tbody.innerHTML = "";
+  for (let i = 1; i <= count; i++) {
+    const tr = document.createElement("tr");
+    tr.className = "border-b border-slate-100";
+    tr.dataset.idx = String(i);
+    tr.innerHTML = `
+      <td class="py-3 font-bold text-slate-900">${i}</td>
+      <td class="py-3"><input data-field="due" type="date" class="h-10 w-full rounded-xl border border-slate-200 px-3" /></td>
+      <td class="py-3"><input data-field="amount" type="number" step="0.01" min="0" class="h-10 w-full rounded-xl border border-slate-200 px-3" placeholder="0.00" /></td>
+    `;
+    tbody.appendChild(tr);
+  }
+
+  // recalcular sumatoria al vuelo
+  const recalc = () => {
+    const rows = Array.from(modal.querySelectorAll("tr[data-idx]"));
+    const sum = round2(
+      rows.reduce((acc, tr) => acc + Number(tr.querySelector("input[data-field='amount']")?.value || 0), 0)
+    );
+    const total = round2(Number(document.getElementById("invoiceAmountInput")?.value || 0));
+    if (sumHint) sumHint.textContent = total > 0 ? `Suma: ${sum}  |  Total: ${total}` : `Suma: ${sum}`;
+  };
+
+  tbody.querySelectorAll("input").forEach((inp) => inp.addEventListener("input", recalc));
+  recalc();
+
+  modal.classList.remove("hidden");
+}
+
+/**
+ * =========================
+ * HELPERS
+ * =========================
+ */
+function generateId() {
+  return `id_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function toISODate(d) {
+  const dt = new Date(d);
+  const yyyy = dt.getFullYear();
+  const mm = String(dt.getMonth() + 1).padStart(2, "0");
+  const dd = String(dt.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function clampInt(val, min, max) {
+  const n = Number.parseInt(val, 10);
+  if (Number.isNaN(n)) return min;
+  return Math.min(max, Math.max(min, n));
+}
+
+function round2(n) {
+  return Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+}
+
+function formatMoney(amount, currency) {
+  const n = Number(amount || 0);
+  try {
+    return new Intl.NumberFormat("es-PE", {
+      style: "currency",
+      currency: currency || "PEN",
+      minimumFractionDigits: 2,
+    }).format(n);
+  } catch {
+    return `${currency || "PEN"} ${n.toFixed(2)}`;
+  }
+}
+
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
+function statusBadgeClass(status) {
+  switch (String(status).toUpperCase()) {
+    case "PAGADA":
+      return "bg-emerald-50 text-emerald-700 border border-emerald-100";
+    case "VENCIDA":
+      return "bg-rose-50 text-rose-700 border border-rose-100";
+    case "ANULADA":
+      return "bg-slate-100 text-slate-600 border border-slate-200";
+    default:
+      return "bg-amber-50 text-amber-700 border border-amber-100";
+  }
 }

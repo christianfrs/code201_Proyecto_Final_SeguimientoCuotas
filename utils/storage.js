@@ -47,6 +47,7 @@ export function saveClient(clientData) {
         // Crear objeto del cliente con ID único (timestamp + random)
         const newClient = {
             id: `client_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+            docType: (clientData.docType || (String(clientData.ruc||'').trim().length===8 ? 'DNI':'RUC')),
             ruc: clientData.ruc.trim(),
             razonSocial: clientData.razonSocial.trim(),
             direccion: clientData.direccion.trim(),
@@ -99,6 +100,7 @@ export function updateClient(clientId, updatedData) {
         clients[index] = {
             ...clients[index],
             ruc: updatedData.ruc.trim(),
+            docType: (updatedData.docType || (String(updatedData.ruc||'').trim().length===8 ? 'DNI':'RUC')),
             razonSocial: updatedData.razonSocial.trim(),
             direccion: updatedData.direccion.trim(),
             contacto1: {

@@ -49,7 +49,7 @@
           <!-- Hero -->
           <section class="space-y-2">
             <h1 class="text-4xl font-black tracking-tight text-slate-900">
-              Bienvenido al Sistema de Gestión de Clientes y Facturas por Cobrar
+              Bienvenido al Sistema de Gestión de Clientes y Comprobantes por Cobrar
             </h1>
             <p class="text-slate-600 text-lg">
               Administre sus relaciones comerciales y flujos de efectivo de manera eficiente desde un solo lugar.
@@ -80,16 +80,16 @@
               </a>
             </article>
 
-            <!-- Facturas -->
+            <!-- Comprobantes -->
             <article class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 flex flex-col gap-4">
               <div class="size-12 rounded-2xl bg-slate-100 flex items-center justify-center">
                 <span class="material-symbols-outlined text-primary">receipt_long</span>
               </div>
 
               <div class="space-y-2">
-                <h3 class="text-xl font-extrabold text-slate-900">Facturas</h3>
+                <h3 class="text-xl font-extrabold text-slate-900">Comprobantes</h3>
                 <p class="text-slate-600 text-sm leading-relaxed">
-                  Registre y realice seguimiento de sus facturas por cobrar y estados de pago.
+                  Registre y realice seguimiento de sus comprobantes por cobrar y estados de pago.
                 </p>
               </div>
 
@@ -97,7 +97,7 @@
                 href="facturas.html"
                 class="mt-auto inline-flex items-center justify-center gap-2 h-11 rounded-xl bg-primary text-white font-bold hover:opacity-90 transition"
               >
-                Gestionar Facturas
+                Gestionar Comprobantes
                 <span class="material-symbols-outlined text-base">arrow_forward</span>
               </a>
             </article>
@@ -140,14 +140,14 @@
               </div>
 
               <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-5">
-                <p class="text-xs font-bold text-slate-500 uppercase">Facturas pendientes</p>
-                <p id="kpiFacturasPendientes" class="text-3xl font-black text-slate-900 mt-2">--</p>
+                <p class="text-xs font-bold text-slate-500 uppercase">Comprobantes pendientes</p>
+                <p id="kpiComprobantesPendientes" class="text-3xl font-black text-slate-900 mt-2">--</p>
                 <p class="text-xs text-slate-500 mt-1">por cobrar</p>
               </div>
 
               <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-5">
-                <p class="text-xs font-bold text-slate-500 uppercase">Facturas pagadas</p>
-                <p id="kpiFacturasPagadas" class="text-3xl font-black text-slate-900 mt-2">--</p>
+                <p class="text-xs font-bold text-slate-500 uppercase">Comprobantes pagados</p>
+                <p id="kpiComprobantesPagadas" class="text-3xl font-black text-slate-900 mt-2">--</p>
                 <p class="text-xs text-slate-500 mt-1">este mes</p>
               </div>
 
@@ -157,11 +157,7 @@
                 <p class="text-xs text-slate-500 mt-1">moneda</p>
               </div>
             </div>
-
-            <p class="text-xs text-slate-500">
-              * Los indicadores de facturas se activarán cuando completemos la historia de usuario de Facturas (HU004–HU006).
-            </p>
-          </section>
+</section>
         </div>
       </main>
     </div>
@@ -170,6 +166,6 @@
     <script type="module" src="js/main.js"></script>
 
     <!-- (Opcional) Si luego haces KPIs en index, puedes usar un index.js -->
-    <!-- <script type="module" src="js/index.js"></script> -->
+    <script type="module" src="js/index.js"></script>
   </body>
 </html>

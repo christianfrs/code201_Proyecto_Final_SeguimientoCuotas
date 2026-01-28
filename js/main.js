@@ -33,6 +33,8 @@ function getHeaderHTML() {
       </div>
 
       <div class="flex items-center gap-4">
+        <div id="headerActions" class="flex items-center gap-2"></div>
+
         <div class="text-right leading-tight hidden sm:block">
           <p class="text-xs opacity-80 font-semibold">Administrador</p>
           <p class="text-sm font-bold">Juan Pérez</p>
@@ -58,7 +60,7 @@ function getSidebarHTML() {
       <nav class="flex flex-col gap-2">
         ${navLink("index.html", "home", "Inicio")}
         ${navLink("clientes.html", "group", "Clientes")}
-        ${navLink("facturas.html", "receipt_long", "Facturas")}
+        ${navLink("facturas.html", "receipt_long", "Comprobantes")}
         ${navLink("dashboard.html", "dashboard", "Dashboard")}
       </nav>
     </div>

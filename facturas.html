@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Facturas | Gestión de Cuentas</title>
+    <title>Comprobantes | Gestión de Cuentas</title>
 
     <!-- Tailwind -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -37,21 +37,17 @@
         <div class="max-w-6xl mx-auto space-y-8">
           <!-- Título -->
           <section class="space-y-2">
-            <h1 class="text-3xl font-black text-slate-900">
-              Registro y Seguimiento de Facturas
-            </h1>
-            <p class="text-slate-600">
-              Controle su facturación y gestione sus cuentas por cobrar de manera eficiente.
-            </p>
+            <h1 class="text-3xl font-black text-slate-900">Registro y Seguimiento de Comprobantes</h1>
+            <p class="text-slate-600">Registre comprobantes (factura/boleta) y realice seguimiento por cuotas para su cobranza.</p>
           </section>
 
-          <!-- Form factura + Seguimiento -->
+          <!-- Form comprobante + Seguimiento -->
           <section class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            <!-- Registro de Factura -->
+            <!-- Registro de Comprobante -->
             <div class="lg:col-span-2 bg-white rounded-2xl shadow-sm border border-slate-100 p-6 space-y-6">
               <h2 class="text-lg font-extrabold text-slate-900 flex items-center gap-2">
                 <span class="material-symbols-outlined text-primary">receipt_long</span>
-                Registro de Factura
+                Registro de Comprobante
               </h2>
 
               <form id="invoiceForm" class="space-y-4">
@@ -67,7 +63,7 @@
                   </div>
 
                   <div>
-                    <label class="text-sm font-bold text-slate-700">RUC (Autocompletado)</label>
+                    <label class="text-sm font-bold text-slate-700">N° de documento (cliente)</label>
                     <input
                       id="invoiceRucAuto"
                       type="text"
@@ -75,22 +71,50 @@
                       class="mt-1 w-full h-11 rounded-xl border border-slate-200 px-4 bg-slate-50"
                       disabled
                     />
+                    <p id="invoiceDocTypeHint" class="text-xs text-slate-500 mt-1">Tipo: —</p>
                   </div>
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <label class="text-sm font-bold text-slate-700">Número de Factura</label>
+                    <label class="text-sm font-bold text-slate-700">Tipo de comprobante</label>
+                    <input
+                      id="invoiceComprobanteTypeAuto"
+                      type="text"
+                      placeholder="Factura / Boleta"
+                      class="mt-1 w-full h-11 rounded-xl border border-slate-200 px-4 bg-slate-50"
+                      disabled
+                    />
+                    <p class="text-xs text-slate-500 mt-1">Automático: RUC → Factura, DNI → Boleta.</p>
+                  </div>
+
+                  <div>
+                    <label class="text-sm font-bold text-slate-700">N° de cuotas</label>
+                    <input
+                      id="invoiceInstallmentsInput"
+                      type="number"
+                      min="1"
+                      step="1"
+                      value="1"
+                      class="mt-1 w-full h-11 rounded-xl border border-slate-200 px-4"
+                    />
+                    <p class="text-xs text-slate-500 mt-1">Si es mayor a 1, registrarás vencimiento y monto de cada cuota.</p>
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label class="text-sm font-bold text-slate-700">Número de comprobante</label>
                     <input
                       id="invoiceNumberInput"
                       type="text"
-                      placeholder="Ej: F001-000456"
+                      placeholder="Ej: F001-000456 o B001-000123"
                       class="mt-1 w-full h-11 rounded-xl border border-slate-200 px-4"
                     />
                   </div>
 
                   <div>
-                    <label class="text-sm font-bold text-slate-700">Monto Total</label>
+                    <label class="text-sm font-bold text-slate-700">Monto total</label>
                     <input
                       id="invoiceAmountInput"
                       type="number"
@@ -101,9 +125,9 @@
                   </div>
                 </div>
 
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div>
-                    <label class="text-sm font-bold text-slate-700">Fecha de Emisión</label>
+                    <label class="text-sm font-bold text-slate-700">Fecha de emisión</label>
                     <input
                       id="invoiceIssueDateInput"
                       type="date"
@@ -111,29 +135,18 @@
                     />
                   </div>
 
-                  <div>
-                    <label class="text-sm font-bold text-slate-700">Fecha de Vencimiento</label>
+                  <div class="md:col-span-2">
+                    <label class="text-sm font-bold text-slate-700">Fecha de vencimiento del comprobante</label>
                     <input
                       id="invoiceDueDateInput"
                       type="date"
                       class="mt-1 w-full h-11 rounded-xl border border-slate-200 px-4"
                     />
+                    <p id="invoiceDueHint" class="text-xs text-slate-500 mt-1">Si hay más de 1 cuota, este vencimiento se calcula desde la última cuota.</p>
                   </div>
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label class="text-sm font-bold text-slate-700">Estado</label>
-                    <select
-                      id="invoiceStatusSelect"
-                      class="mt-1 w-full h-11 rounded-xl border border-slate-200 px-4 bg-white"
-                    >
-                      <option value="PENDIENTE">Pendiente</option>
-                      <option value="PAGADA">Pagada</option>
-                      <option value="CANCELADA">Cancelada</option>
-                    </select>
-                  </div>
-
                   <div>
                     <label class="text-sm font-bold text-slate-700">Moneda</label>
                     <select
@@ -143,6 +156,10 @@
                       <option value="PEN">S/ (PEN)</option>
                       <option value="USD">$ (USD)</option>
                     </select>
+                  </div>
+
+                  <div class="flex items-end">
+                    <p id="invoiceInstallmentsSummary" class="text-xs text-slate-500">Cuotas: 1</p>
                   </div>
                 </div>
 
@@ -161,13 +178,13 @@
                     class="w-full sm:w-auto h-12 px-6 rounded-xl bg-primary text-white font-bold flex items-center justify-center gap-2 hover:opacity-90 transition"
                   >
                     <span class="material-symbols-outlined">save</span>
-                    Guardar Factura
+                    Guardar comprobante
                   </button>
                 </div>
               </form>
             </div>
 
-            <!-- Seguimiento de Cobranza -->
+            <!-- Seguimiento de Cobranza (por cuota) -->
             <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 space-y-6">
               <h2 class="text-lg font-extrabold text-slate-900 flex items-center gap-2">
                 <span class="material-symbols-outlined text-primary">support_agent</span>
@@ -175,13 +192,11 @@
               </h2>
 
               <div class="space-y-3">
-                <p class="text-sm font-bold text-slate-700">Factura seleccionada</p>
+                <p class="text-sm font-bold text-slate-700">Cuota seleccionada</p>
 
                 <div id="selectedInvoiceCard" class="rounded-xl border border-slate-200 p-4 bg-slate-50">
-                  <p class="text-sm font-bold text-slate-900">Ninguna factura seleccionada</p>
-                  <p class="text-xs text-slate-500">
-                    Selecciona una factura del listado para registrar una gestión.
-                  </p>
+                  <p class="text-sm font-bold text-slate-900">Ninguna cuota seleccionada</p>
+                  <p class="text-xs text-slate-500">Selecciona una cuota del listado para registrar una gestión.</p>
                 </div>
               </div>
 
@@ -189,19 +204,12 @@
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
                     <label class="text-sm font-bold text-slate-700">Fecha de gestión</label>
-                    <input
-                      id="followupDateInput"
-                      type="date"
-                      class="mt-1 w-full h-11 rounded-xl border border-slate-200 px-4"
-                    />
+                    <input id="followupDateInput" type="date" class="mt-1 w-full h-11 rounded-xl border border-slate-200 px-4" />
                   </div>
 
                   <div>
                     <label class="text-sm font-bold text-slate-700">Medio</label>
-                    <select
-                      id="followupChannelSelect"
-                      class="mt-1 w-full h-11 rounded-xl border border-slate-200 px-4 bg-white"
-                    >
+                    <select id="followupChannelSelect" class="mt-1 w-full h-11 rounded-xl border border-slate-200 px-4 bg-white">
                       <option value="">Seleccionar...</option>
                       <option value="LLAMADA">Llamada</option>
                       <option value="WHATSAPP">WhatsApp</option>
@@ -213,82 +221,130 @@
 
                 <div>
                   <label class="text-sm font-bold text-slate-700">Comentario</label>
-                  <textarea
-                    id="followupCommentInput"
-                    rows="4"
-                    placeholder="Detalle de la comunicación..."
-                    class="mt-1 w-full rounded-xl border border-slate-200 px-4 py-3"
-                  ></textarea>
+                  <textarea id="followupCommentInput" rows="4" placeholder="Detalle de la comunicación..." class="mt-1 w-full rounded-xl border border-slate-200 px-4 py-3"></textarea>
                 </div>
 
-                <button
-                  id="followupSaveBtn"
-                  type="submit"
-                  class="w-full h-12 rounded-xl bg-primary text-white font-bold flex items-center justify-center gap-2 hover:opacity-90 transition"
-                >
-                  <span class="material-symbols-outlined">add</span>
-                  Registrar Contacto
+                <button id="followupSaveBtn" type="submit" class="w-full h-12 rounded-xl bg-primary text-white font-bold flex items-center justify-center gap-2 hover:opacity-90 transition">
+                  <span class="material-symbols-outlined">add_comment</span>
+                  Registrar gestión
                 </button>
               </form>
 
-              <div class="pt-2 border-t border-slate-100 space-y-3">
-                <p class="text-sm font-extrabold text-slate-900">Historial reciente</p>
-                <div id="followupHistory" class="space-y-3 max-h-64 overflow-auto pr-1">
-                  <p class="text-sm text-slate-500">Sin gestiones registradas.</p>
-                </div>
+              <div>
+                <p class="text-sm font-bold text-slate-700 mb-2">Historial</p>
+                <div id="followupHistory" class="space-y-2"></div>
               </div>
             </div>
           </section>
 
-          <!-- Listado de Facturas -->
+          <!-- Listado de Cuotas -->
           <section class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 space-y-6">
-            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-              <h2 class="text-lg font-extrabold text-slate-900 flex items-center gap-2">
-                <span class="material-symbols-outlined text-primary">table_view</span>
-                Listado de Facturas
-              </h2>
+            <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+              <h2 class="text-lg font-extrabold text-slate-900">Listado de Cuotas (Comprobante + correlativo)</h2>
 
-              <input
-                id="invoiceSearchInput"
-                type="text"
-                placeholder="Buscar por cliente o número..."
-                class="h-10 w-full md:w-64 rounded-xl border border-slate-200 px-4 text-sm"
-              />
+              <input id="invoiceSearchInput" type="text" placeholder="Buscar por comprobante, cliente o documento..." class="h-10 w-full md:w-80 rounded-xl border border-slate-200 px-4 text-sm" />
             </div>
 
             <div class="overflow-x-auto">
-              <table class="w-full text-sm">
+              <table class="w-full text-sm text-center">
                 <thead class="border-b border-slate-100 text-slate-500">
                   <tr>
-                    <th class="py-3 text-left">Emisión</th>
-                    <th class="py-3 text-left">Cliente</th>
-                    <th class="py-3 text-left">RUC</th>
-                    <th class="py-3 text-left">Factura</th>
-                    <th class="py-3 text-right">Monto</th>
-                    <th class="py-3 text-left">Venc.</th>
-                    <th class="py-3 text-left">Estado</th>
+                    <th class="py-3 text-center">Comprobante-Cuota</th>
+                    <th class="py-3 text-center">Cliente</th>
+                    <th class="py-3 text-center">Documento</th>
+                    <th class="py-3 text-center">Emisión</th>
+                    <th class="py-3 text-center">Vencimiento<br><span class="text-[11px] font-semibold normal-case tracking-normal">(cuota)</span></th>
+                    <th class="py-3 text-center">Monto (cuota)</th>
+                    <th class="py-3 text-center">Estado</th>
                     <th class="py-3 text-center">Acciones</th>
                   </tr>
                 </thead>
-
-                <tbody id="invoicesTableBody"></tbody>
+                <tbody id="invoicesTableBody" class="divide-y divide-slate-100"></tbody>
               </table>
             </div>
 
-            <div class="flex items-center justify-between pt-2">
-              <span id="invoiceCountSpan" class="text-xs text-slate-500">
-                Mostrando 0 facturas
-              </span>
-
-              <div id="invoicePagination" class="flex gap-2"></div>
+            <div class="flex items-center justify-between pt-4">
+              <div id="invoiceTableCounter" class="text-sm font-bold text-slate-500"></div>
+              <div id="invoicePaginationControls" class="flex items-center gap-2"></div>
             </div>
           </section>
         </div>
       </main>
     </div>
 
-    <!-- JS -->
+    <!-- Modal: Registro de Cuotas -->
+    <div id="installmentsModal" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4 z-[60]">
+      <div class="bg-white w-full max-w-3xl rounded-2xl shadow-xl border border-slate-200">
+        <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+          <div>
+            <h3 class="font-extrabold text-slate-900">Registro de Cuotas</h3>
+            <p id="installmentsSubtitle" class="text-sm text-slate-600">Completa vencimientos y montos. La suma debe igualar el monto total.</p>
+          </div>
+          <button id="installmentsCloseBtn" class="h-10 w-10 rounded-xl border border-slate-200 hover:bg-slate-50" aria-label="Cerrar">
+            <span class="material-symbols-outlined">close</span>
+          </button>
+        </div>
+
+        <div class="p-5 space-y-4">
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-center">
+              <thead class="border-b border-slate-100 text-slate-500">
+                <tr>
+                  <th class="py-2 text-center">Cuota</th>
+                  <th class="py-2 text-center">Vencimiento</th>
+                  <th class="py-2 text-center">Monto</th>
+                </tr>
+              </thead>
+              <tbody id="installmentsTbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+
+          <div class="flex flex-col md:flex-row gap-3 md:items-center md:justify-between">
+            <p id="installmentsSumHint" class="text-sm text-slate-600">Suma: —</p>
+            <div class="flex gap-2">
+              <button id="installmentsCancelBtn" class="h-11 px-4 rounded-xl font-bold border border-slate-200 bg-white hover:bg-slate-50">Cancelar</button>
+              <button id="installmentsSaveBtn" class="h-11 px-4 rounded-xl font-bold bg-primary text-white hover:opacity-90">Guardar cuotas</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <script type="module" src="js/main.js"></script>
     <script type="module" src="js/facturas.js"></script>
-  </body>
+  
+    <!-- Modal: Registrar pago de cuota -->
+    <div id="payModal" class="fixed inset-0 z-[60] hidden items-center justify-center bg-black/40 p-4">
+      <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <h3 class="text-lg font-extrabold text-slate-900">Registrar pago</h3>
+            <p id="payModalSubtitle" class="text-sm text-slate-500">—</p>
+          </div>
+          <button id="payModalClose" class="h-9 w-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50">
+            <span class="material-symbols-outlined text-slate-600">close</span>
+          </button>
+        </div>
+
+        <div class="mt-5 space-y-4">
+          <div class="space-y-1">
+            <label class="text-xs font-extrabold text-slate-500 uppercase tracking-wider">Fecha de pago</label>
+            <input id="payDateInput" type="date" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" />
+          </div>
+
+          <div class="space-y-1">
+            <label class="text-xs font-extrabold text-slate-500 uppercase tracking-wider">Monto pagado</label>
+            <input id="payAmountInput" type="number" step="0.01" min="0" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" />
+            <p id="payAmountHint" class="text-xs text-slate-400">—</p>
+          </div>
+
+          <div class="flex justify-end gap-2 pt-2">
+            <button id="payModalCancel" class="h-10 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-bold">Cancelar</button>
+            <button id="payModalSave" class="h-10 px-4 rounded-xl bg-primary text-white hover:opacity-90 text-sm font-bold">Pagar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+</body>
 </html>
